@@ -3,12 +3,11 @@ const express = require("express");
 const router = express.Router();
 
 //import the register and login controller functions
-const {registerUser,loginUsers} = require("../controllers/authController");
+const { registerUser, loginUsers } = require("../controllers/authController");
 
 //create an endpoint for new user registration
-router.post("/register",registerUser);
+router.post("/api/register", registerUser);
 //create an endpoint for existing user login
-router.post("/login",loginUsers);
+router.post("/api/login", loginUsers);
 
-//make the router available to server.js
 module.exports = router;
