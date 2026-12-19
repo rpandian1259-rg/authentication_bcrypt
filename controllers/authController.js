@@ -1,8 +1,10 @@
 //import bcrypt to hash and compare passwords
 const bcrypt = require("bcrypt");
+
 //import jsonwebtoken to create login tokens
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
+
 //import the User model to read and save user records
 const User = require("../models/user");
 
@@ -240,4 +242,72 @@ const refreshaccessToken = async (req, res) => {
     });
   }
 };
-module.exports = { registerUser, loginUsers, refreshaccessToken };
+
+//logout 
+const logoutUser = async (req,res)=>{
+  try{
+       const refreshToken = req.cookies.refreshToken;
+       
+       //check if refreshtoken avaliable
+       if(!refreshToken){
+        return res.status(400).json({
+          success:false,
+          message:"Invalid refreshToken"
+        })
+       }
+
+       //verify token refreshtoken
+       const decoded = jwt.verify(
+        refreshToken,
+        process.env.JWT_REFRESH_SECRET
+       )
+
+       //find user id
+       const user = await User.findById(decoded.userId)
+       .select("+refreshTokenHash")
+
+       if(!user || !user.refreshTokenHash){
+        return res.status(400).json({
+          success:false,
+          message: "Invalid refresh token"
+        })
+       }
+      
+       //cookie hash 
+       const incomingTokenHash = crypto
+        .createHash("sha256")
+        .update(refreshToken)
+        .digest ("hex")
+
+        //compare hash 
+       if(incomingTokenHash !== user.refreshTokenHash){
+        return res.status(400).json({
+          success:false,
+          message:"Invalid refresh token"
+        })
+       }
+       
+       user.refreshTokenHash = null;
+       await user.save();
+      
+       //clear cookies
+       res.clearCookie("refreshToken",{
+         httpOnly:true,
+         secure:process.env.NODE_ENV ==="production",
+         sameSite:"strict",
+         path:"/api/auth"
+       })
+         
+      return res.status(200).json({
+        success:true,
+        message:"Logout successfully"
+       })
+
+  }catch(error){
+    res.status(500).json({
+      success:false,
+      message:error.message
+    })
+  }
+}
+module.exports = { registerUser, loginUsers, refreshaccessToken, logoutUser };
