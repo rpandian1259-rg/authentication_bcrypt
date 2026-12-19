@@ -22,6 +22,8 @@
    PORT=5000
    JWT_SECRET=replace_with_a_long_random_secret
    JWT_EXPIRES_IN=1d
+   JWT_REFRESH_SECRET=replace_with_another_long_random_secret
+   JWT_REFRESH_EXPIRES_IN=2d
    ```
 
    `.env` file-ஐ Git-ல் commit செய்ய வேண்டாம்; அது `.gitignore`-ல் உள்ளது.
@@ -42,7 +44,7 @@ MongoDB connection successful ஆன பிறகு server `http://localhost:50
 
 ## Postman-ல் test செய்வது
 
-முதலில் `POST http://localhost:5000/auth/register` request அனுப்பி ஒரு user create செய்யுங்கள். **Body → raw → JSON** select செய்து:
+முதலில் `POST http://localhost:5000/api/auth/register` request அனுப்பி ஒரு user create செய்யுங்கள். **Body → raw → JSON** select செய்து:
 
 ```json
 {
@@ -52,7 +54,7 @@ MongoDB connection successful ஆன பிறகு server `http://localhost:50
 }
 ```
 
-அடுத்து `POST http://localhost:5000/auth/login` request அனுப்புங்கள். அதே email மற்றும் password-ஐ body-ல் கொடுக்கவும்:
+அடுத்து `POST http://localhost:5000/api/auth/login` request அனுப்புங்கள். அதே email மற்றும் password-ஐ body-ல் கொடுக்கவும்:
 
 ```json
 {
@@ -67,14 +69,15 @@ Login success ஆனால் response-ல் JWT token மற்றும் us
 
 | Method | Endpoint | வேலை |
 |---|---|---|
-| `POST` | `/auth/register` | புதிய user create செய்யும் |
-| `POST` | `/auth/login` | Email/password verify செய்து JWT தரும் |
+| `POST` | `/api/auth/register` | புதிய user create செய்யும் |
+| `POST` | `/api/auth/login` | Email/password verify செய்து JWT தரும் |
+| `POST` | `/api/auth/refresh` | Cookie-ல் உள்ள refresh token மூலம் access token புதுப்பிக்கும் |
 
 Email ஏற்கனவே இருந்தால் registration `409` return செய்யும். Login details தவறாக இருந்தால் `401` return செய்யும்.
 
 ## Common issues
 
 - **MongoDB connection error:** MongoDB run ஆகிறதா, `.env`-ல் `MONGO_URI` சரியா என்று check செய்யுங்கள்.
-- **Postman `404 Not Found`:** URL path `/auth/login` அல்லது `/auth/register` என்று சரிபாருங்கள். `/auth/loginUser` இந்த project-ல் route இல்லை.
+- **Postman `404 Not Found`:** URL path `/api/auth/login` அல்லது `/api/auth/register` என்று சரிபாருங்கள். `/auth/loginUser` இந்த project-ல் route இல்லை.
 - **Login `401`:** முதலில் register செய்த அதே email/password-ஐ பயன்படுத்துங்கள்.
 - **Login `500`:** `.env`-ல் `JWT_SECRET` மற்றும் `JWT_EXPIRES_IN` values இருக்கிறதா பாருங்கள்.

@@ -6,12 +6,13 @@ const crypto = require("crypto");
 //import the User model to read and save user records
 const User = require("../models/user");
 
+
+
 const registerUser = async (req, res) => {
   try {
     //get name, email, and password from the request body
     const { name, email, password } = req.body;
 
-  
     if (!name || !email || !password) {
       return res.status(400).json({
         success: false,
@@ -62,14 +63,14 @@ const registerUser = async (req, res) => {
     });
   }
 };
-
+//======================================
 //handle login for an existing user
+//======================================
 const loginUsers = async (req, res) => {
   try {
     //get email and password from the request body
     const { email, password } = req.body;
 
-    
     if (!email || !password) {
       return res.status(400).json({
         success: false,
@@ -80,7 +81,6 @@ const loginUsers = async (req, res) => {
     //find the user and include the hidden password hash
     const user = await User.findOne({ email }).select("+password");
 
-    
     if (!user) {
       return res.status(401).json({
         success: false,
@@ -97,7 +97,7 @@ const loginUsers = async (req, res) => {
       });
     }
 
-    //generate accesstoken 
+    //generate accesstoken
 
     const accessToken = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, {
       expiresIn: process.env.JWT_EXPIRES_IN || "15m",
@@ -110,31 +110,30 @@ const loginUsers = async (req, res) => {
       { expiresIn: process.env.JWT_REFRESH_EXPIRES_IN || "2d" },
     );
 
-    //hash refere token 
+    //hash refere token
     const refreshTokenHash = crypto
-        .createHash("sha256")
-        .update(refreshToken)
-        .digest("hex")
+      .createHash("sha256")
+      .update(refreshToken)
+      .digest("hex");
 
     // store hashing in refreshtoken
-        user.refreshTokenHash = refreshTokenHash;
-        await save();
+    user.refreshTokenHash = refreshTokenHash;
+    await user.save();
 
-
-
-        // Store Refresh Token in Cookie
-        res.cookie("refreshToken", refreshToken, {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === "production",
-            sameSite: "strict",
-            maxAge: 2 * 24 * 60 * 60 * 1000
-        });
+    // Store Refresh Token in Cookie
+    res.cookie("refreshToken", refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "strict",
+      maxAge: 2 * 24 * 60 * 60 * 1000,
+      path: "/api/auth",
+    });
 
     //send the token and basic user details
     return res.status(200).json({
       success: true,
       message: "Login successful",
-      data: token,
+      data: accessToken,
       user: {
         id: user._id,
         name: user.name,
@@ -142,7 +141,7 @@ const loginUsers = async (req, res) => {
       },
     });
   } catch (error) {
-   
+    console.error(error);
     return res.status(500).json({
       success: false,
       message: "Internal server error",
@@ -150,4 +149,95 @@ const loginUsers = async (req, res) => {
   }
 };
 
-module.exports = { registerUser, loginUsers };
+//refreshaccesstoken function
+const refreshaccessToken = async (req, res) => {
+  try {
+    const refreshToken = req.cookies?.refreshToken; //take refreshtoken from cookie in browers
+
+    //check the refreshtoken is available
+    if (!refreshToken) {
+      return res.status(401).json({
+        success: false,
+        message: "Refresh token not provided",
+      });
+    }
+    //refresh token verify
+    const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
+
+    const user = await User.findById(decoded.userId).select("+refreshTokenHash");
+
+    //check whether token and user available
+    if (!user || !user.refreshTokenHash) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid refresh token",
+      });
+    }
+
+    //change income refreshtoken into hash
+    const incomingTokenHash = crypto
+      .createHash("sha256")
+      .update(refreshToken)
+      .digest("hex");
+
+    // check the hash is matching
+    if (incomingTokenHash !== user.refreshTokenHash) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid refresh token"
+      });
+    }
+
+    //creat new access token
+    const newAccessToken = jwt.sign(
+      { userId: user._id },
+      process.env.JWT_SECRET,
+      { expiresIn: process.env.JWT_EXPIRES_IN || "15m" },
+    );
+
+    //new refreshtoken
+    const newRefreshToken = jwt.sign(
+      { userId: user._id },
+      process.env.JWT_REFRESH_SECRET,
+      { expiresIn: process.env.JWT_REFRESH_EXPIRES_IN || "2d" },
+    );
+
+    //newRefreshTokenHash
+    const newRefreshTokenHash = crypto
+      .createHash("sha256")
+      .update(newRefreshToken)
+      .digest("hex");
+
+    //Update new refresh token hash in MongoDB
+    user.refreshTokenHash = newRefreshTokenHash;
+    await user.save();
+
+    //send newrefreshtoken to browers
+    res.cookie("refreshToken", newRefreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "strict",
+      maxAge: 2 * 24 * 60 * 60 * 1000,
+      path: "/api/auth",
+    });
+
+    //send respone
+    res.status(200).json({
+      success: true,
+      message: "Access token refreshed successfully",
+      accesstoken: newAccessToken,
+    });
+  } catch (error) {
+    if (error.name === "JsonWebTokenError" || error.name === "TokenExpiredError") {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid or expired refresh token",
+      });
+    }
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+module.exports = { registerUser, loginUsers, refreshaccessToken };
